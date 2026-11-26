@@ -159,47 +159,109 @@ def analyze_atomic_structure(dataset, crystal, start_atom_index, tolerance=1.5):
     return sublattices
 
 
-def breadth_first_search_felxible(graph, initial_node_index, lattice_parameter, tolerance=1):
+def has_angle(vectors, target, angle=90.0, tol_degrees=1.0):
+    """
+    Check if angle between vector field and target vector
+    is within specified tolerance of given angle.
+    """
+    # Ensure inputs are numpy arrays
+    vectors = np.asarray(vectors, dtype=float)
+    target = np.asarray(target, dtype=float)
+
+    # Compute magnitudes (norms)
+    vec_norms = np.linalg.norm(vectors, axis=1)
+    target_norm = np.linalg.norm(target)
+
+    # Avoid division by zero for zero-length vectors
+    valid = (vec_norms > 0) & (target_norm > 0)
+    cos_sim = np.zeros(len(vectors))
+
+    # Compute cosine similarity: (V · u) / (||V|| * ||u||)
+    cos_sim[valid] = (vectors[valid] @ target) / (vec_norms[valid] * target_norm)
+
+    # Clip to [-1, 1] to prevent floating-point errors in arccos
+    cos_sim = np.clip(cos_sim, -1.0, 1.0)
+
+    # Convert to degrees and check against the specified angle
+    angles_deg = np.degrees(np.arccos(cos_sim))
+    matches = valid & (np.abs(angles_deg - angle) <= tol_degrees)
+
+    return matches, angles_deg
+
+
+def breadth_first_search_felxible(graph, start_index, projected, tolerance_distance=0.2, tolerance_angle=1.0):
     """ breadth first search of atoms viewed as a graph
         This is a rotational invariant search of atoms in a lattice, and returns the angles of unit cells.
-        We only use the ideal lattice parameter to determine the lattice.  
+        We only use the ideal lattice parameter to determine the lattice. 
+
+        The problem comes with rectangular or paralleogram type projections of unit cells.
+
 
     Parameters
     ----------
-    graph: numpy array (Nx2)        
+    graph: numpy array (Nx2) in pixels
+    start_index: int
+        The index of the starting atom in the graph
+    projected: ase.Atoms
+        The projected crystal
+    tolerance_distance: float
+        The tolerance for the distance between atoms
+    tolerance_angle: float
+        The tolerance for the angle between atoms 
 
-    """
-    if isinstance(lattice_parameter, ase.Atoms):
-        lattice_parameter = lattice_parameter.cell.lengths()[:2]
-    elif isinstance(lattice_parameter, float):
-        lattice_parameter = [lattice_parameter]
-    lattice_parameter = np.array(lattice_parameter)
-
+    """ 
+    lattice_a = np.min(projected.cell.lengths()[:2])
+    lattice_b = np.max(projected.cell.lengths()[:2])
+    cell_angle = projected.cell.angles()[2]
+    
     neighbour_tree = scipy.spatial.KDTree(graph)
-    distances, indices = neighbour_tree.query(graph,  k=50) # let's get all neighbours
     visited = []  # the atoms we visited
     angles = []  # atoms at ideal lattice
-    sub_lattice = []  # atoms in base and disregarded
-    queue = [initial_node_index]
+    queue = [start_index]
     queue_angles=[0]
-    
+    points = []
     while queue:
         node = queue.pop(0)
         angle = queue_angles.pop(0)
         if node not in visited:
+            exclude = neighbour_tree.query_ball_point(graph[node,:2], lattice_a-tolerance_distance)
+            visited.extend(exclude)
             visited.append(node)
+            points.append(node)
             angles.append(angle)
-            neighbors = indices[node]
-            for i, neighbour in enumerate(neighbors):
-                if neighbour not in visited:
-                    hopp = graph[node] - graph[neighbour]
-                    distance_to_ideal = np.linalg.norm(hopp)
-                    if np.min(np.abs(distance_to_ideal - lattice_parameter)) < tolerance:
-                        queue.append(neighbour) 
+            neighbors_a = neighbour_tree.query_ball_point(graph[node,:2], lattice_a+tolerance_distance)
+            next = list(set(neighbors_a) - set(exclude))
+            if np.abs(lattice_a - lattice_b) < .1:
+                neighbors_b = next
+            else:
+                neighbors_b = neighbour_tree.query_ball_point(graph[node,:2], lattice_b+tolerance_distance)
+                neighbors_b = list(set(neighbors_b) - set(neighbors_a))
+            perpendicular = []
+            for next_node in next: 
+                v = graph[next_node, :2] - graph[node, :2]
+                v2 = graph[neighbors_b, :2] - graph[node, :2]
+                match, ang = has_angle(v2, v, angle=cell_angle, tol_degrees=tolerance_angle)
+                perpendicular = np.array(neighbors_b)[match]
+                if len(perpendicular)<1:
+                    continue
+                for i, neighbour in enumerate(next):
+                    if neighbour not in visited:
+                        hopp = graph[node] - graph[neighbour]
+                        queue.append(neighbour)
                         queue_angles.append(np.arctan2(hopp[1], hopp[0]))
-    angles[0] = angles[1]
-    out_atoms = np.stack([graph[visited][:, 0], graph[visited][:, 1], angles])
-    return out_atoms.T, visited
+                        for p in perpendicular:
+                            if p not in visited:
+                                queue.append(p)
+                                hopp = graph[node] - graph[p]
+                                queue_angles.append(np.arctan2(hopp[1], hopp[0]))
+                
+            
+    # print(len(angles), len(points), len(visited), len(graph))
+    if len(angles) > 1:
+        angles[0] = angles[1]
+    out_atoms = np.stack([graph[points][:, 0], graph[points][:, 1], angles])
+    return points, angles
+
 
 def delete_rim_atoms(atoms, extent, rim_distance):
     rim = np.where(atoms[:, :2] - extent > -rim_distance)[0]
