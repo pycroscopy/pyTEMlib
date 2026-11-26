@@ -73,9 +73,13 @@ def background_correction(image, value=12):
 
 def make_gauss(size_x, size_y, width=1.0, x0=0.0, y0=0.0, intensity=1.0):
     """Make a Gaussian shaped probe """
-    size_x = size_x/2
-    size_y = size_y/2
-    x, y = np.mgrid[-size_x:size_x, -size_y:size_y]
+    print(size_x, size_y, width)
+    size_x2 = int(size_x/2)
+    size_y2 = int(size_y/2)
+    if width <= 1:
+        width=1
+    print(size_x2, size_y2, width)
+    x, y = np.mgrid[-size_x2:size_x-size_x2, -size_y2:size_y-size_y2]
     g = np.exp(-((x-x0)**2 + (y-y0)**2) / 2.0 / width**2)
     probe = g / g.sum() * intensity
 
@@ -132,16 +136,19 @@ def decon_lr(o_image, resolution=0.1, verbose=False):
     scale_x = image_dimensions[0].slope
     gauss_diameter = resolution/scale_x
     # print(gauss_diameter, resolution, scale_x)
+    if gauss_diameter < 3:
+        gauss_diameter = 3
+    print(o_image.shape)
     probe = make_gauss(o_image.shape[0], o_image.shape[1], gauss_diameter)
-
+    print('Deconvolution with Gaussian diameter of ', gauss_diameter, ' pixels')
+        
     probe_c = np.ones(probe.shape, dtype=np.complex64)
     probe_c.real = probe
 
     error = np.ones(o_image.shape, dtype=np.complex64)
     est = np.ones(o_image.shape, dtype=np.complex64)
     source = np.ones(o_image.shape, dtype=np.complex64)
-    source.real = o_image
-
+    source.real = np.array(o_image)+1e-9
     response_ft = np.fft.fft2(probe_c)
     
     # dx = scale_x
@@ -170,7 +177,7 @@ def decon_lr(o_image, resolution=0.1, verbose=False):
         i += 1
         error_old = np.sum(error.real)
         est_old = est.copy()
-        error = source / np.real(np.fft.fftshift(np.fft.ifft2(np.fft.fft2(est) * response_ft)))
+        error = source / np.real(np.fft.fftshift(np.fft.ifft2(np.fft.fft2(est) * response_ft))+1e-9)
         est = est * np.real(np.fft.fftshift(np.fft.ifft2(np.fft.fft2(error) * np.conjugate(response_ft))))
 
         error_new = np.real(np.sum(np.power(error, 2))) - error_old

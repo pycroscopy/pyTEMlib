@@ -905,6 +905,8 @@ def residuals(params, energy_axis, zlp_experimental, i_experimental, num_peaks):
     total_model, _, _, _ = compute_forward_model(params, energy_axis, zlp_experimental, num_peaks)
     return total_model - i_experimental
 
+
+"""
 # ==========================================
 # SIMULATED SETUP & EXECUTION PIPELINE
 # ==========================================
@@ -960,3 +962,4 @@ fit_total, fit_i1, fit_i2, fit_i3 = compute_forward_model(fitted_params, energy_
 
 print(f"Optimization Converged Successfully: {result.success}")
 print(f"Extracted Relative Thickness (t/λ): {fitted_params[0]:.3f} (True: {true_y})")
+"""

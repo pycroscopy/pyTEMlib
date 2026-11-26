@@ -26,12 +26,12 @@ from .image_distortion import get_distortion_matrix, undistort, undistort_sitk
 from .image_registration import complete_registration, rigid_registration, demon_registration
 from .image_fft import power_spectrum, diffractogram_spots, adaptive_fourier_filter
 from .image_fft import rotational_symmetry_diffractogram
-from .image_main import get_atomic_pseudo_potential, convolve_probe, get_wavelength
+from .simulation import get_atomic_pseudo_potential, convolve_probe
 from .image_main import fourier_transform, center_diffractogram, ImageWithLineProfile
 from .image_main import LineSelector, get_profile, get_line_selection_points_interpolated
 from .image_main import get_line_selection_points, get_line_profile, histogram_plot
 from .image_main import calculate_ctf, calculate_scherzer, get_rotation, calibrate_image_scale 
-from .image_main import align_crystal_reflections
+from .image_main import align_crystal_reflections, get_wavelength
 
 
 __all__ = ['ImageWindowing', 'crop_image', 'decon_lr', 'clean_svd', 'background_correction',

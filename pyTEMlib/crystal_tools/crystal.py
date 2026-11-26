@@ -136,7 +136,7 @@ def get_projection(crystal: ase.Atoms, layers: int = 1) -> ase.Atoms:
         layers = crystal.info['structure']['layers']
     else:
         layers = int((np.array(zone_axis)**2).sum())
-    projected_crystal = ase.build.surface(crystal, zone_axis, vacuum=.0, layers=layers)
+    projected_crystal = ase.build.surface(crystal, zone_axis, vacuum=None, layers=layers)
 
     element_tree = scipy.spatial.KDTree(projected_crystal.positions[:, 0:2])
     done = []
